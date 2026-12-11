@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>BiteMap Lite — Personal Food-Logging Map</title>
+    <meta
+      name="description"
+      content="BiteMap Lite is a lightweight, private-first food-logging map web application for recording meals with emoji ratings, companions, and notes."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>"
+    />
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+    <link rel="stylesheet" href="./css/style.css?v=20261204" />
+  </head>
+  <body>
+    <div class="app-shell" id="app-shell">
+      <!-- Top Application Header -->
+      <header class="app-header">
+        <div class="brand-group">
+          <span class="brand-icon" aria-hidden="true">🍽️</span>
+          <div class="brand-text">
+            <h1 class="brand-title">BiteMap Lite</h1>
+            <span class="meal-count-badge" id="meal-count-badge" aria-live="polite">0 meals</span>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <div class="account-chip" id="account-chip" hidden>
+            <span class="account-username" id="account-username"></span>
+            <button
+              type="button"
+              class="btn btn-xs btn-ghost logout-btn"
+              id="logout-btn"
+              title="Sign out of your account"
+            >
+              Log Out
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-ghost"
+            id="receipt-btn"
+            title="View weekly & monthly receipt settlement"
+          >
+            <span aria-hidden="true">🧾</span>
+            <span class="btn-label-sm">Receipt Summary</span>
+          </button>
+
+          <div class="data-menu-wrapper">
+            <button
+              type="button"
+              class="btn btn-ghost"
+              id="data-menu-btn"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-controls="data-menu"
+              title="Backup, sample data, and storage tools"
+            >
+              <span aria-hidden="true">📦</span>
+              <span class="btn-label-sm">Data</span>
+            </button>
+            <div class="data-menu" id="data-menu" role="menu" hidden>
+              <button type="button" class="data-menu-item" role="menuitem" id="export-json-btn">
+                Export as JSON
+              </button>
+              <button type="button" class="data-menu-item" role="menuitem" id="import-json-btn">
+                Import JSON
+              </button>
+              <hr class="menu-divider" />
+              <button type="button" class="data-menu-item" role="menuitem" id="load-samples-btn">
+                Load Sample Meals
+              </button>
+              <button type="button" class="data-menu-item data-menu-danger" role="menuitem" id="clear-all-btn">
+                Clear All Meals
+              </button>
+            </div>
+            <input
+              type="file"
+              id="import-file-input"
+              accept="application/json,.json"
+              hidden
+              aria-hidden="true"
+            />
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-secondary"
+            id="locate-btn"
+            title="Center map on your current location"
+          >
+            <span aria-hidden="true">◎</span>
+            <span class="btn-label">Locate</span>
+          </button>
+
+          <button type="button" class="btn btn-primary" id="add-meal-btn">
+            <span aria-hidden="true">＋</span>
+            <span>Add Meal</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Storage / Fatal Notice Banner -->
+      <div class="system-banner" id="system-banner" role="alert" hidden>
+        <span id="system-banner-text"></span>
+        <button type="button" class="banner-close" id="system-banner-close" aria-label="Dismiss notice">
+          ✕
+        </button>
+      </div>
+
+      <!-- Main Workspace: Map Canvas + Responsive Form Panel -->
+      <main class="app-main" id="app-main">
+        <section class="map-section" aria-label="Interactive meal map">
+          <!-- Floating Search & Rating Filter Controls -->
+          <div class="map-controls" id="map-controls" aria-label="Filter meals">
+            <div class="search-box">
+              <span class="search-icon" aria-hidden="true">🔍</span>
+              <input
+                type="search"
+                id="search-input"
+                class="search-input"
+                placeholder="Search meals, companions, notes..."
+                aria-label="Search meals, companions, or notes"
+              />
+              <button
+                type="button"
+                id="search-clear-btn"
+                class="search-clear-btn"
+                aria-label="Clear search"
+                hidden
+              >
+                ✕
+              </button>
+            </div>
+
+            <div class="rating-filters" role="group" aria-label="Filter by rating">
+              <button
+                type="button"
+                class="filter-pill is-active"
+                data-rating-filter="all"
+                aria-pressed="true"
+              >
+                All
+              </button>
+              <button
+                type="button"
+                class="filter-pill"
+                data-rating-filter="5"
+                aria-pressed="false"
+                title="Amazing (5)"
+                aria-label="Filter Amazing 5"
+              >
+                🤩
+              </button>
+              <button
+                type="button"
+                class="filter-pill"
+                data-rating-filter="4"
+                aria-pressed="false"
+                title="Good (4)"
+                aria-label="Filter Good 4"
+              >
+                😋
+              </button>
+              <button
+                type="button"
+                class="filter-pill"
+                data-rating-filter="3"
+                aria-pressed="false"
+                title="Okay (3)"
+                aria-label="Filter Okay 3"
+              >
+                😐
+              </button>
+              <button
+                type="button"
+                class="filter-pill"
+                data-rating-filter="2"
+                aria-pressed="false"
+                title="Poor (2)"
+                aria-label="Filter Poor 2"
+              >
+                😕
+              </button>
+              <button
+                type="button"
+                class="filter-pill"
+                data-rating-filter="1"
+                aria-pressed="false"
+                title="Awful (1)"
+                aria-label="Filter Awful 1"
+              >
+                🤢
+              </button>
+            </div>
+          </div>
+
+          <!-- Leaflet Map Container -->
+          <div id="map" class="map-canvas" tabindex="0" aria-label="Meal pins map"></div>
+
+          <!-- Pick Location Prompt Banner -->
+          <div class="pick-banner" id="pick-banner" role="status" hidden>
+            <span class="pick-banner-text" id="pick-banner-text">
+              Tap anywhere on the map to choose a meal location.
+            </span>
+            <div class="pick-banner-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="pick-locate-btn">
+                Use My Location
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost" id="pick-cancel-btn">
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <!-- Tile Error Notice (Non-blocking) -->
+          <div class="tile-warning" id="tile-warning" role="status" hidden>
+            Map tiles are currently unavailable. Your saved pins remain accessible.
+          </div>
+
+          <!-- Empty State Guidance Overlay -->
+          <div class="empty-state" id="empty-state" hidden>
+            <div class="empty-state-card">
+              <p class="empty-state-icon" aria-hidden="true">📍</p>
+              <h2 class="empty-state-title">Tap the map to log your first meal.</h2>
+              <p class="empty-state-subtitle">
+                Drop a pin anywhere, pick an emoji rating, and build your private dining journal in under 20 seconds.
+              </p>
+              <div class="empty-state-actions">
+                <button type="button" class="btn btn-primary" id="empty-add-btn">
+                  ＋ Add First Meal
+                </button>
+                <button type="button" class="btn btn-secondary" id="empty-samples-btn">
+                  Load Sample Meals
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filtered Empty Hint -->
+          <div class="filter-empty-pill" id="filter-empty-pill" role="status" hidden>
+            <span>No meals match your current filter.</span>
+            <button type="button" class="link-btn" id="reset-filters-btn">Reset filters</button>
+          </div>
+        </section>
+
+        <!-- Meal Form Panel (Desktop Side Panel / Mobile & Tablet Bottom Sheet) -->
+        <aside
+          class="meal-panel"
+          id="meal-panel"
+          aria-label="Meal entry form"
+          aria-hidden="true"
+          hidden
+        >
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="panel-header">
+            <h2 class="panel-title" id="form-title">Add Meal</h2>
+            <button
+              type="button"
+              class="icon-close-btn"
+              id="form-close-btn"
+              aria-label="Close meal form"
+            >
+              ✕
+            </button>
+          </div>
+
+          <form id="meal-form" class="meal-form" novalidate>
+            <div class="form-body">
+              <!-- Meal Name -->
+              <div class="form-field">
+                <label for="meal-name" class="field-label">
+                  Meal or venue name <span class="required-mark" aria-hidden="true">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="meal-name"
+                  name="name"
+                  class="field-input"
+                  maxlength="100"
+                  autocomplete="off"
+                  placeholder="e.g., Ramen Ichiban"
+                  required
+                />
+                <p class="field-error" id="error-name" role="alert" hidden></p>
+              </div>
+
+              <!-- Rating Picker -->
+              <div class="form-field">
+                <span class="field-label" id="rating-group-label">
+                  Rating <span class="required-mark" aria-hidden="true">*</span>
+                </span>
+                <div
+                  class="rating-picker"
+                  id="rating-picker"
+                  role="radiogroup"
+                  aria-labelledby="rating-group-label"
+                >
+                  <!-- Rendered dynamically by form.js from ratings.js -->
+                </div>
+                <p class="field-error" id="error-rating" role="alert" hidden></p>
+              </div>
+
+              <!-- Companion -->
+              <div class="form-field">
+                <label for="meal-companion" class="field-label">Eaten with</label>
+                <input
+                  type="text"
+                  id="meal-companion"
+                  name="companion"
+                  class="field-input"
+                  maxlength="100"
+                  autocomplete="off"
+                  placeholder="e.g., Jisoo, Alex (optional)"
+                />
+                <p class="field-error" id="error-companion" role="alert" hidden></p>
+              </div>
+
+              <!-- Notes -->
+              <div class="form-field">
+                <div class="label-row">
+                  <label for="meal-notes" class="field-label">Notes</label>
+                  <span class="char-counter" id="notes-counter">0 / 500</span>
+                </div>
+                <textarea
+                  id="meal-notes"
+                  name="notes"
+                  class="field-textarea"
+                  rows="3"
+                  maxlength="500"
+                  placeholder="Broth, favorite dish, vibe, or anything worth remembering..."
+                ></textarea>
+                <p class="field-error" id="error-notes" role="alert" hidden></p>
+              </div>
+
+              <!-- Date -->
+              <div class="form-field">
+                <label for="meal-date" class="field-label">
+                  Date <span class="required-mark" aria-hidden="true">*</span>
+                </label>
+                <input type="date" id="meal-date" name="eaten_at" class="field-input" required />
+                <p class="field-hint" id="date-future-warning" hidden>
+                  Heads up: this date is in the future.
+                </p>
+                <p class="field-error" id="error-eaten_at" role="alert" hidden></p>
+              </div>
+
+              <!-- Coordinates -->
+              <div class="form-field">
+                <span class="field-label">
+                  Location <span class="required-mark" aria-hidden="true">*</span>
+                </span>
+                <div class="location-card">
+                  <div class="location-coords-wrap">
+                    <span class="location-pin-dot" aria-hidden="true">📍</span>
+                    <span class="location-coords" id="location-coords-text">
+                      Tap the map to choose a location
+                    </span>
+                  </div>
+                  <div class="location-actions">
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-secondary"
+                      id="form-pick-map-btn"
+                    >
+                      Change
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-ghost"
+                      id="form-use-location-btn"
+                    >
+                      Use My Location
+                    </button>
+                  </div>
+                </div>
+                <p class="field-hint">Tip: drag the draft pin on the map to adjust.</p>
+                <p class="field-error" id="error-location" role="alert" hidden></p>
+              </div>
+            </div>
+
+            <div class="panel-footer">
+              <button type="button" class="btn btn-secondary" id="form-cancel-btn">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="form-save-btn">Save Meal</button>
+            </div>
+          </form>
+        </aside>
+      </main>
+    </div>
+
+    <!-- Authentication Gate Modal -->
+    <div
+      class="auth-backdrop"
+      id="auth-gate"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-title"
+      hidden
+    >
+      <div class="auth-card">
+        <div class="auth-brand">
+          <span class="auth-brand-icon" aria-hidden="true">🍽️</span>
+          <h2 class="auth-title" id="auth-title">Welcome to BiteMap Lite</h2>
+          <p class="auth-subtitle">
+            Sign in with your ID and password to keep your personal meal map saved to your account.
+          </p>
+        </div>
+
+        <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+          <button
+            type="button"
+            class="auth-tab is-active"
+            id="tab-signin"
+            role="tab"
+            aria-selected="true"
+            data-auth-mode="signin"
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            class="auth-tab"
+            id="tab-signup"
+            role="tab"
+            aria-selected="false"
+            data-auth-mode="signup"
+          >
+            Create Account
+          </button>
+        </div>
+
+        <form id="auth-form" class="auth-form" novalidate>
+          <div class="form-field">
+            <label for="auth-username" class="field-label">Username (ID)</label>
+            <input
+              type="text"
+              id="auth-username"
+              name="username"
+              class="field-input"
+              autocomplete="username"
+              maxlength="30"
+              placeholder="e.g., jisoo"
+              required
+            />
+            <p class="field-hint" id="auth-username-hint" hidden>
+              3–30 characters: letters, numbers, underscores (_), or hyphens (-).
+            </p>
+          </div>
+
+          <div class="form-field">
+            <label for="auth-password" class="field-label">Password</label>
+            <div class="password-input-wrap">
+              <input
+                type="password"
+                id="auth-password"
+                name="password"
+                class="field-input"
+                autocomplete="current-password"
+                maxlength="128"
+                placeholder="Enter your password"
+                required
+              />
+              <button
+                type="button"
+                class="password-toggle-btn"
+                id="auth-password-toggle"
+                aria-label="Show password"
+              >
+                Show
+              </button>
+            </div>
+          </div>
+
+          <div class="form-field" id="auth-confirm-group" hidden>
+            <label for="auth-password-confirm" class="field-label">Confirm Password</label>
+            <input
+              type="password"
+              id="auth-password-confirm"
+              name="passwordConfirm"
+              class="field-input"
+              autocomplete="new-password"
+              maxlength="128"
+              placeholder="Re-enter your password"
+            />
+          </div>
+
+          <p class="field-error" id="auth-error" role="alert" hidden></p>
+
+          <button type="submit" class="btn btn-primary auth-submit-btn" id="auth-submit-btn">
+            Sign In
+          </button>
+        </form>
+
+        <div class="auth-divider"><span>or</span></div>
+
+        <button type="button" class="btn btn-secondary auth-demo-btn" id="demo-login-btn">
+          Try Demo Account (demo)
+        </button>
+      </div>
+    </div>
+
+    <!-- Weekly & Monthly Receipt Settlement Modal -->
+    <div
+      class="modal-backdrop receipt-backdrop"
+      id="receipt-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="receipt-modal-heading"
+      hidden
+    >
+      <div class="receipt-modal-shell">
+        <div class="receipt-toolbar">
+          <div class="receipt-toggle-group" role="tablist" aria-label="Settlement period type">
+            <button
+              type="button"
+              class="receipt-toggle-btn is-active"
+              id="receipt-tab-week"
+              role="tab"
+              aria-selected="true"
+              data-receipt-period="week"
+            >
+              This Week
+            </button>
+            <button
+              type="button"
+              class="receipt-toggle-btn"
+              id="receipt-tab-month"
+              role="tab"
+              aria-selected="false"
+              data-receipt-period="month"
+            >
+              This Month
+            </button>
+          </div>
+
+          <div class="receipt-stepper" aria-label="Navigate settlement periods">
+            <button
+              type="button"
+              class="receipt-step-btn"
+              id="receipt-prev-btn"
+              aria-label="Previous period"
+              title="Previous period"
+            >
+              ◀
+            </button>
+            <span class="receipt-step-label" id="receipt-step-label">Current</span>
+            <button
+              type="button"
+              class="receipt-step-btn"
+              id="receipt-next-btn"
+              aria-label="Next period"
+              title="Next period"
+              disabled
+            >
+              ▶
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="icon-close-btn receipt-close-btn"
+            id="receipt-close-btn"
+            aria-label="Close receipt summary"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="receipt-scroll-area">
+          <article class="receipt-paper" id="receipt-paper" aria-live="polite">
+            <h2 class="sr-only" id="receipt-modal-heading">BiteMap Lite Settlement Receipt</h2>
+            <div class="receipt-body" id="receipt-body"></div>
+          </article>
+        </div>
+
+        <div class="receipt-modal-footer">
+          <button type="button" class="btn btn-primary receipt-download-btn" id="receipt-download-btn">
+            <span aria-hidden="true">⬇️</span>
+            <span>Download Receipt Image (PNG)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div
+      class="modal-backdrop"
+      id="confirm-dialog-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-dialog-title"
+      aria-describedby="confirm-dialog-desc"
+      hidden
+    >
+      <div class="modal-card">
+        <h2 class="modal-title" id="confirm-dialog-title">Delete meal?</h2>
+        <p class="modal-desc" id="confirm-dialog-desc">
+          Are you sure you want to remove this meal from your map?
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="confirm-cancel-btn">Cancel</button>
+          <button type="button" class="btn btn-danger" id="confirm-delete-btn">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <script src="./js/ratings.js?v=20261204"></script>
+    <script src="./js/auth.js?v=20261204"></script>
+    <script src="./js/storage.js?v=20261204"></script>
+    <script src="./js/map.js?v=20261204"></script>
+    <script src="./js/form.js?v=20261204"></script>
+    <script src="./js/receipt.js?v=20261204"></script>
+    <script src="./js/app.js?v=20261204"></script>
+  </body>
+</html>
